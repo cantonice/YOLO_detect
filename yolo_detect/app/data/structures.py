@@ -1,21 +1,41 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field
-from typing import List, Tuple, Any
+from typing import Any
+
 import numpy as np
 
-@dataclass
+
+@dataclass(slots=True)
 class DetectionItem:
+    class_id: int
     class_name: str
     score: float
-    bbox: Tuple[int, int, int, int]  # xmin, ymin, xmax, ymax
+    bbox: tuple[int, int, int, int]
 
-@dataclass
+
+@dataclass(slots=True)
 class FrameData:
     source_type: str
     image: np.ndarray
     frame_id: int
+    source_path: str
+    timestamp: float
 
-@dataclass
+
+@dataclass(slots=True)
 class InferenceResult:
-    detections: List[DetectionItem]
-    time: float
-    image_with_bboxes: np.ndarray = field(default=None)
+    detections: list[DetectionItem]
+    inference_time_ms: float
+    total_time_ms: float
+    raw_outputs: list[np.ndarray] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class ModelInfo:
+    model_path: str
+    input_name: str
+    input_shape: tuple[Any, ...]
+    output_names: list[str]
+    class_names: list[str]
+    providers: list[str]

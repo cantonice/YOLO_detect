@@ -1,57 +1,159 @@
+from __future__ import annotations
+
 import time
-from PySide6.QtCore import QThread, Signal, QObject
-from yolo_detect.app.data.structures import FrameData, InferenceResult
-from yolo_detect.app.data_source.base import BaseDataSource
-from yolo_detect.app.inference.onnx_model import ONNXModel
+from dataclasses import dataclass
+from datetime import datetime
+from logging import Logger
+
 import cv2
 import numpy as np
 
+from yolo_detect.app.tools.qt_bootstrap import bootstrap_qt_runtime
+
+bootstrap_qt_runtime()
+
+from PySide6.QtCore import QThread, Signal
+
+from yolo_detect.app.data.repository import AppRepository
+from yolo_detect.app.data.structures import FrameData, InferenceResult
+from yolo_detect.app.data_source.base import BaseDataSource
+from yolo_detect.app.inference.onnx_model import ONNXModel
+from yolo_detect.app.tools.exporter import ExportManager
+
+
+@dataclass(slots=True)
+class WorkerSummary:
+    total_frames: int
+    avg_inference_ms: float
+    avg_fps: float
+
+
+def draw_detections(image_bgr: np.ndarray, result: InferenceResult) -> np.ndarray:
+    canvas = image_bgr.copy()
+    for detection in result.detections:
+        x1, y1, x2, y2 = detection.bbox
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), (35, 180, 30), 2)
+        label = f"{detection.class_name} {detection.score:.2f}"
+        cv2.putText(
+            canvas,
+            label,
+            (x1, max(16, y1 - 6)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            (35, 180, 30),
+            2,
+            cv2.LINE_AA,
+        )
+    return canvas
+
+
 class InferenceWorker(QThread):
-    frame_ready = Signal(np.ndarray, object)  # Image, InferenceResult
-    finished_processing = Signal()
+    frame_ready = Signal(object, object, object, object)
+    stats_ready = Signal(object)
+    processing_finished = Signal(object)
     error_occurred = Signal(str)
 
-    def __init__(self, data_source: BaseDataSource, model: ONNXModel, parent: QObject = None):
+    def __init__(
+        self,
+        data_source: BaseDataSource,
+        model: ONNXModel,
+        repository: AppRepository,
+        session_id: int,
+        exporter: ExportManager,
+        auto_export: bool,
+        logger: Logger,
+        parent: object | None = None,
+    ) -> None:
         super().__init__(parent)
         self.data_source = data_source
         self.model = model
-        self.running = False
+        self.repository = repository
+        self.session_id = session_id
+        self.exporter = exporter
+        self.auto_export = auto_export
+        self.logger = logger
 
-    def run(self):
-        self.running = True
+        self._running = False
+
+    def stop(self) -> None:
+        self._running = False
+        self.wait(2000)
+
+    def run(self) -> None:
+        self._running = True
+        total_frames = 0
+        total_inference_ms = 0.0
+        start_time = time.perf_counter()
+
         try:
-            while self.running:
+            self.data_source.start()
+
+            if self.auto_export:
+                self.exporter.start_session()
+
+            while self._running:
                 frame_data = self.data_source.read_frame()
                 if frame_data is None:
                     break
 
-                img = frame_data.image
-                # Run inference
-                result = self.model(img)
-                
-                # Draw bboxes
-                draw_img = img.copy()
-                for det in result.detections:
-                    pt1 = (det.bbox[0], det.bbox[1])
-                    pt2 = (det.bbox[2], det.bbox[3])
-                    cv2.rectangle(draw_img, pt1, pt2, (0, 255, 0), 2)
-                    cv2.putText(draw_img, f"{det.class_name} {det.score:.2f}", (pt1[0], pt1[1] - 5),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 1)
-                
-                result.image_with_bboxes = draw_img
-                # Convert color format BGR->RGB for UI
-                draw_img_rgb = cv2.cvtColor(draw_img, cv2.COLOR_BGR2RGB)
-                
-                self.frame_ready.emit(draw_img_rgb, result)
-                # Cap the fps to avoid UI overload for videos
-                time.sleep(0.01)
-        except Exception as e:
-            self.error_occurred.emit(str(e))
+                result = self.model.predict(frame_data.image)
+                rendered_bgr = draw_detections(frame_data.image, result)
+
+                exported_image_path = None
+                exported_csv_path = None
+                if self.auto_export:
+                    exported_image_path, exported_csv_path = self.exporter.export_frame(
+                        frame_data=frame_data,
+                        result=result,
+                        rendered_bgr=rendered_bgr,
+                    )
+
+                self.repository.record_frame(
+                    session_id=self.session_id,
+                    frame_id=frame_data.frame_id,
+                    inference_ms=result.inference_time_ms,
+                    detection_count=len(result.detections),
+                    created_at=datetime.now().isoformat(timespec="seconds"),
+                    exported_image_path=exported_image_path,
+                    exported_csv_path=exported_csv_path,
+                )
+
+                total_frames += 1
+                total_inference_ms += result.inference_time_ms
+
+                elapsed_seconds = max(time.perf_counter() - start_time, 1e-6)
+                avg_fps = total_frames / elapsed_seconds
+                avg_inference_ms = total_inference_ms / total_frames
+
+                rendered_rgb = cv2.cvtColor(rendered_bgr, cv2.COLOR_BGR2RGB)
+
+                self.frame_ready.emit(frame_data, result, rendered_rgb, rendered_bgr)
+                self.stats_ready.emit(
+                    {
+                        "total_frames": total_frames,
+                        "avg_inference_ms": avg_inference_ms,
+                        "avg_fps": avg_fps,
+                        "last_inference_ms": result.inference_time_ms,
+                        "last_detection_count": len(result.detections),
+                    }
+                )
+
+                if frame_data.source_type in {"video", "camera"}:
+                    time.sleep(0.001)
+
+            elapsed_seconds = max(time.perf_counter() - start_time, 1e-6)
+            avg_fps = total_frames / elapsed_seconds if total_frames else 0.0
+            avg_inference_ms = total_inference_ms / total_frames if total_frames else 0.0
+            summary = WorkerSummary(
+                total_frames=total_frames,
+                avg_inference_ms=avg_inference_ms,
+                avg_fps=avg_fps,
+            )
+            self.processing_finished.emit(summary)
+
+        except Exception as exc:
+            self.logger.exception("Worker failed: %s", exc)
+            self.error_occurred.emit(str(exc))
         finally:
             self.data_source.release()
-            self.running = False
-            self.finished_processing.emit()
-
-    def stop(self):
-        self.running = False
-        self.wait()
+            self._running = False

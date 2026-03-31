@@ -1,12 +1,14 @@
-import sys
-from PySide6.QtWidgets import QApplication
-from yolo_detect.app.ui.main_window import MainWindow
+from __future__ import annotations
 
-def main():
-    app = QApplication(sys.argv)
-    window = MainWindow()
-    window.show()
-    sys.exit(app.exec())
+from yolo_detect.app.tools.qt_bootstrap import bootstrap_qt_runtime
+
+
+def main() -> int:
+    bootstrap_qt_runtime()
+    from yolo_detect.app.ui.main_window import launch
+
+    return launch()
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
