@@ -18,12 +18,15 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QTextEdit,
     QVBoxLayout,
@@ -38,12 +41,144 @@ from yolo_detect.app.inference.onnx_model import ONNXModel
 from yolo_detect.app.tools.exporter import ExportManager
 from yolo_detect.app.tools.logger import build_logger
 
+APPLE_THEME_QSS = """
+/* 1. 克制：基础浅色背景，极简呈现 */
+QMainWindow, QWidget {
+    background-color: #F5F5F7;
+    color: #1D1D1F;
+    font-family: -apple-system, "SF Pro Text", "Helvetica Neue", "Microsoft YaHei", Arial, sans-serif;
+    font-size: 14px; /* 稍微调大一点点保证中文字体显示更饱满 */
+}
+
+/* 2. 层次：白色卡片、模糊阴影和圆角 */
+QGroupBox {
+    background-color: #FFFFFF;
+    border: 1px solid #E5E5EA;
+    border-radius: 12px; 
+    margin-top: 40px;   /* 断开并大幅增加外顶距，给标题留出高达40px的专属纯净空间 */
+    padding-top: 10px;  
+    padding-bottom: 12px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    padding: 6px 8px; /* 用内边距把中文字体上下撑开，彻底杜绝切边 */
+    left: 12px;
+    top: 4px; /* 取消负数，变为正数向下顶，稳稳落在外距范围内 */
+    font-size: 15px;
+    font-weight: bold;
+    color: #86868B;
+    background-color: transparent;
+}
+
+/* 3. 基础按钮设计：圆角，灰底蓝字（默认操作级别） */
+QPushButton {
+    background-color: #E5E5EA; /* 默认次要操作使用沉静灰 */
+    border: none;
+    border-radius: 6px;
+    padding: 7px 16px;
+    color: #007AFF;
+    font-weight: 600;
+}
+QPushButton:hover {
+    background-color: #D1D1D6;
+}
+QPushButton:pressed {
+    background-color: #C7C7CC;
+}
+QPushButton:disabled {
+    background-color: #F2F2F7;
+    color: #aeaeb2;
+}
+
+/* 4. 色彩：重点突出的主操作按钮（开始 / 默认色变蓝） */
+QPushButton#btn_start {
+    background-color: #007AFF; 
+    color: #FFFFFF;
+}
+QPushButton#btn_start:hover { background-color: #006ce6; }
+QPushButton#btn_start:pressed { background-color: #005bb5; }
+QPushButton#btn_start:disabled { background-color: #E5E5EA; color: #aeaeb2; }
+
+QPushButton#btn_stop {
+    background-color: #FF3B30; 
+    color: #FFFFFF;
+}
+QPushButton#btn_stop:hover { background-color: #E0352A; }
+QPushButton#btn_stop:pressed { background-color: #C02D24; }
+QPushButton#btn_stop:disabled { background-color: #F2F2F7; color: #aeaeb2; }
+
+/* 5. 留白：输入框轻盈微描边，内部留白 */
+QComboBox, QSpinBox, QDoubleSpinBox {
+    background-color: #FFFFFF;
+    border: 1px solid #D1D1D6;
+    border-radius: 6px;
+    padding: 6px 10px; /* 加大内边距 */
+    color: #1D1D1F;
+    min-height: 22px; /* 加大最小高度 */
+}
+QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover,
+QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border: 1px solid #007AFF;
+    outline: none;
+}
+
+QTextEdit {
+    background-color: #FFFFFF;
+    border: 1px solid #E5E5EA;
+    border-radius: 8px;
+    color: #1D1D1F;
+    padding: 12px; /* 加大内边距 */
+    font-family: "SF Mono", Consolas, "Microsoft YaHei", monospace; /* 补充中文字体退坡 */
+    font-size: 13px;
+    line-height: 1.6; /* 加大行高 */
+}
+
+/* 状态栏：轻量化细线分隔 */
+QStatusBar {
+    background-color: #FFFFFF;
+    color: #86868B;
+    border-top: 1px solid #E5E5EA;
+    font-weight: 500;
+}
+
+/* 右侧大视野预览区：保留极简灰底以凸显图像内容 */
+QLabel#label_preview {
+    background-color: #EBEBEF;
+    border: 1px solid #D1D1D6;
+    border-radius: 12px;
+    color: #8E8E93;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+/* 滚动条静音设计 */
+QScrollBar:vertical {
+    background: transparent;
+    width: 6px;
+    margin: 0px;
+}
+QScrollBar::handle:vertical {
+    background: #D1D1D6;
+    min-height: 20px;
+    border-radius: 3px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #86868B;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: none;
+    border: none;
+}
+"""
 
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("视觉检测模型部署软件")
+        self.setWindowTitle("视觉检测模型部署软件 - Apple Design")
         self.resize(1280, 820)
+        self.setStyleSheet(APPLE_THEME_QSS)
 
         self.app_data_dir = Path.home() / ".yolo_detect"
         self.repository = AppRepository(self.app_data_dir)
@@ -66,13 +201,17 @@ class MainWindow(QMainWindow):
         root = QWidget()
         self.setCentralWidget(root)
         main_layout = QHBoxLayout(root)
+        main_layout.setContentsMargins(24, 24, 24, 24)
+        main_layout.setSpacing(24)
 
         left_panel = QVBoxLayout()
         left_panel.setAlignment(Qt.AlignmentFlag.AlignTop)
-        left_panel.setSpacing(10)
+        left_panel.setSpacing(16)
 
-        model_group = QGroupBox("1. 模型管理")
+        model_group = QGroupBox("模型管理")
         model_layout = QVBoxLayout()
+        model_layout.setContentsMargins(16, 20, 16, 16)
+        model_layout.setSpacing(12)
         self.btn_load_model = QPushButton("加载 ONNX 模型")
         self.btn_load_model.clicked.connect(self._on_load_model)
 
@@ -94,6 +233,7 @@ class MainWindow(QMainWindow):
         self.label_model.setWordWrap(True)
         self.text_model_info = QTextEdit()
         self.text_model_info.setReadOnly(True)
+        # 增加高度以显示完整的信息
         self.text_model_info.setFixedHeight(120)
 
         model_layout.addWidget(self.btn_load_model)
@@ -102,8 +242,10 @@ class MainWindow(QMainWindow):
         model_layout.addWidget(self.text_model_info)
         model_group.setLayout(model_layout)
 
-        source_group = QGroupBox("2. 数据源")
+        source_group = QGroupBox("数据源")
         source_layout = QFormLayout()
+        source_layout.setContentsMargins(16, 20, 16, 16)
+        source_layout.setSpacing(12)
 
         self.combo_source_type = QComboBox()
         self.combo_source_type.addItems(["image", "folder", "video", "camera"])
@@ -121,15 +263,21 @@ class MainWindow(QMainWindow):
 
         source_layout.addRow("类型", self.combo_source_type)
         source_layout.addRow("路径", self.btn_choose_source)
-        source_layout.addRow("当前输入", self.label_source)
-        source_layout.addRow("相机索引", self.spin_camera)
+        source_layout.addRow("当前", self.label_source)
+        source_layout.addRow("相机", self.spin_camera)
         source_group.setLayout(source_layout)
 
-        run_group = QGroupBox("3. 推理执行")
+        run_group = QGroupBox("推理执行")
         run_layout = QHBoxLayout()
+        run_layout.setContentsMargins(16, 20, 16, 16)
+        run_layout.setSpacing(12)
+        
         self.btn_start = QPushButton("开始")
+        self.btn_start.setObjectName("btn_start")
         self.btn_start.clicked.connect(self._on_start)
+        
         self.btn_stop = QPushButton("停止")
+        self.btn_stop.setObjectName("btn_stop")
         self.btn_stop.setEnabled(False)
         self.btn_stop.clicked.connect(self._on_stop)
         self.check_auto_export = QCheckBox("自动导出图片+CSV")
@@ -138,8 +286,10 @@ class MainWindow(QMainWindow):
         run_layout.addWidget(self.check_auto_export)
         run_group.setLayout(run_layout)
 
-        stats_group = QGroupBox("4. 性能统计")
+        stats_group = QGroupBox("性能统计")
         stats_layout = QVBoxLayout()
+        stats_layout.setContentsMargins(16, 20, 16, 16)
+        stats_layout.setSpacing(8)
         self.label_last_infer = QLabel("单帧推理: - ms")
         self.label_avg_infer = QLabel("平均推理: - ms")
         self.label_avg_fps = QLabel("平均 FPS: -")
@@ -152,8 +302,10 @@ class MainWindow(QMainWindow):
         stats_layout.addWidget(self.label_last_det)
         stats_group.setLayout(stats_layout)
 
-        export_group = QGroupBox("5. 结果导出")
+        export_group = QGroupBox("结果导出")
         export_layout = QHBoxLayout()
+        export_layout.setContentsMargins(16, 20, 16, 16)
+        export_layout.setSpacing(12)
         self.btn_export_frame = QPushButton("导出当前帧")
         self.btn_export_frame.clicked.connect(self._on_export_current)
         self.btn_export_frame.setEnabled(False)
@@ -171,15 +323,30 @@ class MainWindow(QMainWindow):
 
         left_widget = QWidget()
         left_widget.setLayout(left_panel)
-        left_widget.setFixedWidth(470)
+        # 移除固定的宽度，交给 ScrollArea
+        
+        # 引入滚动区域，杜绝屏幕尺寸较小或最大化复原时左侧内容溢出被截断
+        left_scroll = QScrollArea()
+        left_scroll.setWidget(left_widget)
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setFixedWidth(410)  # 留出滚动条呼吸空间
+        left_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        left_scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
 
         right_panel = QVBoxLayout()
-        self.label_preview = QLabel("检测结果预览")
+        right_panel.setContentsMargins(0, 0, 0, 0)
+        right_panel.setSpacing(20)
+        
+        self.label_preview = QLabel("等待预测输入...")
+        self.label_preview.setObjectName("label_preview")
         self.label_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.label_preview.setStyleSheet("background: #1f1f1f; color: #f5f5f5; font-size: 16px;")
+        # 解除 QLabel 跟随 QPixmap 强行撑开导致不能缩小的 BUG
+        self.label_preview.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.label_preview.setMinimumSize(400, 300)
+        
         self.text_detections = QTextEdit()
         self.text_detections.setReadOnly(True)
-        self.text_detections.setFixedHeight(220)
+        self.text_detections.setFixedHeight(200)
 
         right_panel.addWidget(self.label_preview, stretch=1)
         right_panel.addWidget(self.text_detections)
@@ -187,7 +354,7 @@ class MainWindow(QMainWindow):
         right_widget = QWidget()
         right_widget.setLayout(right_panel)
 
-        main_layout.addWidget(left_widget)
+        main_layout.addWidget(left_scroll)
         main_layout.addWidget(right_widget, stretch=1)
 
         self.statusBar().showMessage("就绪")
@@ -387,13 +554,10 @@ class MainWindow(QMainWindow):
         h, w, ch = rendered_rgb.shape
         image = QImage(rendered_rgb.data, w, h, ch * w, QImage.Format.Format_RGB888)
         pixmap = QPixmap.fromImage(image)
-        self.label_preview.setPixmap(
-            pixmap.scaled(
-                self.label_preview.size(),
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            )
-        )
+        
+        # 缓存当前原比例大图，防止因拖动窗口被低配缩小图二次模糊
+        self._current_preview_pixmap = pixmap
+        self._update_preview()
 
         if result.detections:
             lines = [
@@ -451,16 +615,19 @@ class MainWindow(QMainWindow):
         export_root.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(export_root)))
 
+    def _update_preview(self) -> None:
+        if hasattr(self, '_current_preview_pixmap') and not self._current_preview_pixmap.isNull():
+            scaled = self._current_preview_pixmap.scaled(
+                self.label_preview.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+            self.label_preview.setPixmap(scaled)
+
     def resizeEvent(self, event) -> None:  # type: ignore[override]
         super().resizeEvent(event)
-        if self.latest_frame_data is not None and self.label_preview.pixmap() is not None:
-            self.label_preview.setPixmap(
-                self.label_preview.pixmap().scaled(
-                    self.label_preview.size(),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
-            )
+        # 用原图重新测算大小，避免“小图拉大变马赛克”和“无限循环 BUG”
+        self._update_preview()
 
     def closeEvent(self, event) -> None:  # type: ignore[override]
         if self.worker is not None and self.worker.isRunning():
