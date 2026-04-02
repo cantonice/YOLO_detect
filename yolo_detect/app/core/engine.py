@@ -30,20 +30,44 @@ class WorkerSummary:
 
 def draw_detections(image_bgr: np.ndarray, result: InferenceResult) -> np.ndarray:
     canvas = image_bgr.copy()
+    h, w = canvas.shape[:2]
+    
+    # 绘制缺陷边框与小字（红色）
     for detection in result.detections:
         x1, y1, x2, y2 = detection.bbox
-        cv2.rectangle(canvas, (x1, y1), (x2, y2), (35, 180, 30), 2)
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), (0, 0, 255), 2)
         label = f"{detection.class_name} {detection.score:.2f}"
         cv2.putText(
             canvas,
             label,
             (x1, max(16, y1 - 6)),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.5,
-            (35, 180, 30),
-            2,
+            0.6,
+            (0, 0, 255),
+            1,  # 线宽改为1更清晰
             cv2.LINE_AA,
         )
+        
+    # 右上角总体判定结果 (NG为红，OK为绿)
+    if len(result.detections) > 0:
+        text, color = "NG", (0, 0, 255) 
+    else:
+        text, color = "OK", (0, 255, 0) 
+        
+    font_scale = 1.5
+    thickness = 3
+    (text_w, text_h), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, font_scale, thickness)
+    cv2.putText(
+        canvas,
+        text,
+        (w - text_w - 20, text_h + 20),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        font_scale,
+        color,
+        thickness,
+        cv2.LINE_AA,
+    )
+    
     return canvas
 
 

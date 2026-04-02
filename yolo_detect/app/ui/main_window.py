@@ -11,7 +11,7 @@ from yolo_detect.app.tools.qt_bootstrap import bootstrap_qt_runtime
 bootstrap_qt_runtime()
 
 from PySide6.QtCore import QUrl, Qt
-from PySide6.QtGui import QDesktopServices, QImage, QPixmap
+from PySide6.QtGui import QDesktopServices, QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -176,8 +176,14 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("视觉检测模型部署软件 - Apple Design")
+        self.setWindowTitle("视觉检测模型部署软件v1.3")
         self.resize(1280, 820)
+        
+        # 尝试加载当前目录下的 logo.png 作为软件图标
+        icon_path = Path(__file__).parent / "logo3.png"
+        if icon_path.exists():
+            self.setWindowIcon(QIcon(str(icon_path)))
+            
         self.setStyleSheet(APPLE_THEME_QSS)
 
         self.app_data_dir = Path.home() / ".yolo_detect"

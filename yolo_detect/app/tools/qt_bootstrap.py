@@ -11,6 +11,10 @@ def bootstrap_qt_runtime() -> None:
     if sys.platform != "win32":
         return
 
+    # If running inside a PyInstaller frozen bundle, do not modify paths manually
+    if getattr(sys, "frozen", False):
+        return
+
     try:
         import PySide6  # type: ignore
     except Exception:

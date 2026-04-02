@@ -41,7 +41,8 @@ class ONNXModel:
         self.input_name = self.input_meta.name
         self.input_shape = tuple(self.input_meta.shape)
         self.output_names = [output.name for output in self.session.get_outputs()]
-        self.class_names = self._parse_class_names()
+        # self.class_names = self._parse_class_names()
+        self.class_names = ["cellosilk", "black_spot", "fragment", "crack", "scratch"]
 
         self.input_height, self.input_width = self._resolve_input_size()
 
